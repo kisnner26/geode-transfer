@@ -271,6 +271,18 @@ class Manifest(unittest.TestCase):
 
 
 class Restore(unittest.TestCase):
+    def test_missing_declared_preferences_are_rejected_before_device_access(self):
+        manifest = {"categories": ["prefs"], "files": {}, "prefs": "geode.plist"}
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(gt, "read_manifest", return_value=manifest), mock.patch.object(gt, "list_files") as list_files:
+                with self.assertRaisesRegex(gt.TransferError, "preferences"):
+                    gt.do_restore(
+                        mock.Mock(), mock.Mock(), Path(tmp), ["prefs"], container=None,
+                        jobs=1, dry_run=True, assume_yes=True, force=True,
+                        safety_backup=False,
+                    )
+                list_files.assert_not_called()
+
     def test_incomplete_backup_is_rejected_even_when_destination_matches(self):
         rel = "Documents/CCGameManager.dat"
         manifest = {

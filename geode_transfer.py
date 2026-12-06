@@ -599,11 +599,23 @@ def do_restore(dev: Device, app: App, folder: Path, categories: list[str], *, co
         raise TransferError("the backup has none of the selected categories")
     plan_cats = [c for c in available if c != "prefs"]
     saved = {rel: size for rel, size in manifest["files"].items() if categorize(rel) in plan_cats}
-    data = folder / "data"
+    data = folder.resolve() / "data"
     for rel, size in saved.items():
         source = data / rel
+        if not source.resolve().is_relative_to(data):
+            raise TransferError("invalid backup: a file points outside the data folder")
         if not source.is_file() or source.stat().st_size != size:
             raise TransferError(f"incomplete backup: {rel} is missing or has a different size")
+
+    prefs = None
+    prefs_name = manifest.get("prefs")
+    if "prefs" in available and prefs_name:
+        if not isinstance(prefs_name, str) or Path(prefs_name).name != prefs_name or not prefs_name.endswith(".plist"):
+            raise TransferError("invalid backup: preferences must name a plist in the preferences folder")
+        prefs_dir = folder.resolve() / "prefs"
+        prefs = prefs_dir / prefs_name
+        if prefs.resolve().parent != prefs_dir or not prefs.is_file():
+            raise TransferError("incomplete backup: the preferences plist is unavailable")
 
     say(f"backup of {manifest['source']['device']} from {manifest['createdAt']}")
 
@@ -647,11 +659,9 @@ def do_restore(dev: Device, app: App, folder: Path, categories: list[str], *, co
     with Progress("copying to the device"):
         run_parallel(jobs, tasks)
 
-    if "prefs" in available and manifest.get("prefs"):
-        source = folder / "prefs" / manifest["prefs"]
-        if source.exists():
-            push(dev, app.bundle_id, source, f"Library/Preferences/{app.bundle_id}.plist")
-            say("preferences applied")
+    if prefs is not None:
+        push(dev, app.bundle_id, prefs, f"Library/Preferences/{app.bundle_id}.plist")
+        say("preferences applied")
 
     return verify(dev, app, root, saved)
 
