@@ -272,9 +272,18 @@ class Manifest(unittest.TestCase):
 
 class Restore(unittest.TestCase):
     def test_missing_declared_preferences_are_rejected_before_device_access(self):
-        manifest = {"categories": ["prefs"], "files": {}, "prefs": "geode.plist"}
+        manifest = {
+            "source": {"device": "source", "container": "GeometryDash"},
+            "createdAt": "2026-01-01",
+            "categories": ["prefs"],
+            "files": {},
+            "prefs": "geode.plist",
+            "includesCertificate": False,
+        }
         with tempfile.TemporaryDirectory() as tmp:
-            with mock.patch.object(gt, "read_manifest", return_value=manifest), mock.patch.object(gt, "list_files") as list_files:
+            with mock.patch.object(gt, "read_manifest", return_value=manifest), mock.patch.object(
+                gt, "list_files", return_value=LISTING
+            ) as list_files:
                 with self.assertRaisesRegex(gt.TransferError, "preferences"):
                     gt.do_restore(
                         mock.Mock(), mock.Mock(), Path(tmp), ["prefs"], container=None,
