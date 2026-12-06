@@ -270,6 +270,37 @@ class Manifest(unittest.TestCase):
             self.assertEqual(gt.read_manifest(Path(tmp))["tool"], "geode-transfer")
 
 
+class Restore(unittest.TestCase):
+    def test_incomplete_backup_is_rejected_even_when_destination_matches(self):
+        rel = "Documents/CCGameManager.dat"
+        manifest = {
+            "source": {"device": "source", "container": "GeometryDash"},
+            "createdAt": "2026-01-01",
+            "categories": ["saves"],
+            "files": {rel: 100},
+        }
+        for content in (None, b"truncated"):
+            with self.subTest(content=content), tempfile.TemporaryDirectory() as tmp:
+                folder = Path(tmp)
+                if content is not None:
+                    local_file = folder / "data" / rel
+                    local_file.parent.mkdir(parents=True)
+                    local_file.write_bytes(content)
+                with (
+                    mock.patch.object(gt, "read_manifest", return_value=manifest),
+                    mock.patch.object(gt, "list_files", return_value=LISTING),
+                    mock.patch.object(gt, "push") as push,
+                    mock.patch.object(gt, "say"),
+                ):
+                    with self.assertRaisesRegex(gt.TransferError, "incomplete backup"):
+                        gt.do_restore(
+                            mock.Mock(), mock.Mock(), folder, ["saves"], container=None,
+                            jobs=1, dry_run=False, assume_yes=True, force=True,
+                            safety_backup=False,
+                        )
+                    push.assert_not_called()
+
+
 class Verification(unittest.TestCase):
     def run_verify(self, device_files, expected):
         with mock.patch.object(gt, "list_files", return_value=device_files), mock.patch.object(gt, "say"):

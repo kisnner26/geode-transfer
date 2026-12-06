@@ -597,6 +597,14 @@ def do_restore(dev: Device, app: App, folder: Path, categories: list[str], *, co
     available = [c for c in manifest["categories"] if c in categories]
     if not available:
         raise TransferError("the backup has none of the selected categories")
+    plan_cats = [c for c in available if c != "prefs"]
+    saved = {rel: size for rel, size in manifest["files"].items() if categorize(rel) in plan_cats}
+    data = folder / "data"
+    for rel, size in saved.items():
+        source = data / rel
+        if not source.is_file() or source.stat().st_size != size:
+            raise TransferError(f"incomplete backup: {rel} is missing or has a different size")
+
     say(f"backup of {manifest['source']['device']} from {manifest['createdAt']}")
 
     say(f"reading {dev.name} ...")
@@ -606,8 +614,6 @@ def do_restore(dev: Device, app: App, folder: Path, categories: list[str], *, co
     root = f"{DATA_ROOT}/{name}"
     say(f"destination data folder: {name}")
 
-    plan_cats = [c for c in available if c != "prefs"]
-    saved = {rel: size for rel, size in manifest["files"].items() if categorize(rel) in plan_cats}
     say("what will be copied:")
     for cat in available:
         if cat == "prefs":
@@ -630,14 +636,13 @@ def do_restore(dev: Device, app: App, folder: Path, categories: list[str], *, co
         say(f"saving your current saves and preferences first in {safe} (private folder, it includes the certificate so you can roll back)")
         do_backup(dev, app, safe, ["saves", "prefs"], container=name, include_certificate=True, jobs=jobs, dry_run=False)
 
-    data = folder / "data"
     tasks = []
     for cat in available:
         if cat in DIR_TASKS and (data / DIR_TASKS[cat]).exists():
             rel = DIR_TASKS[cat]
             tasks.append(lambda rel=rel: push(dev, app.bundle_id, data / rel, f"{root}/{rel}"))
     for rel in saved:
-        if categorize(rel) in ("saves", "songs") and (data / rel).exists():
+        if categorize(rel) in ("saves", "songs"):
             tasks.append(lambda rel=rel: push(dev, app.bundle_id, data / rel, f"{root}/{rel}"))
     with Progress("copying to the device"):
         run_parallel(jobs, tasks)
